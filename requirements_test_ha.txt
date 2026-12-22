@@ -4,3 +4,7 @@
 # tests/ — that one has to stay installable with nothing but pytest.
 pytest>=8.0
 pytest-homeassistant-custom-component>=0.13.200
+# habluetooth 10 dropped recover_adapter, which the plugin's fixtures patch.
+# Remove once this is fixed:
+# https://github.com/MatthewFlamm/pytest-homeassistant-custom-component/issues/263
+habluetooth<10
