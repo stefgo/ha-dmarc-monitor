@@ -7,12 +7,21 @@ on:
   schedule:
     - cron: "0 4 * * 1"
 
+# Both checks run foreign code in its latest state, on purpose: the weekly run
+# is there to notice when Home Assistant or HACS change their rules. Pinning
+# the actions to a commit would not hold that code either — each only starts a
+# container image that moves on its own. So the token is what is kept small.
+permissions:
+  contents: read
+
 jobs:
   hacs:
     name: HACS
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: hacs/action@main
         with:
           category: integration
@@ -26,4 +35,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: home-assistant/actions/hassfest@master
