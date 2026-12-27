@@ -151,6 +151,8 @@ waiting messages the least important are dropped, which the log records.
 - **Anyone can send a report.** Stalwart accepts reports from unauthenticated
   senders, as the standards require. A forged report can raise a false alarm;
   the per-cycle limit keeps a flood of them from flooding Log Notifier as well.
+- A report cannot be about the time after its arrival: a later end of its period
+  is taken as the time Stalwart received it.
 - Text from reports and reverse DNS is shown as plain text: `https://` becomes
   `hxxps://`, formatting characters and line breaks are removed, and long
   values are cut.

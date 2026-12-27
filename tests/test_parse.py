@@ -103,3 +103,37 @@ def test_missing_optional_fields_cost_nothing():
     (parsed,) = parse.parse_dmarc_report(obj).records
     assert parsed.count == 0
     assert parsed.dkim_results == ()
+
+
+FAR = "2126-01-01T00:00:00Z"
+
+
+@pytest.mark.parametrize(
+    ("name", "begin_key"),
+    [("dmarc_google", "dateRangeBegin"), ("tls_google", "dateRangeStart")],
+)
+def test_a_period_ends_when_the_report_arrived_at_the_latest(name, begin_key):
+    read = parse.parse_dmarc_report if "dmarc" in name else parse.parse_tls_report
+    obj = fixture(name)
+    received = parse.parse_datetime(obj["receivedAt"])
+    begin = parse.parse_datetime(obj["report"][begin_key])
+
+    obj["report"]["dateRangeEnd"] = FAR
+    report = read(obj)
+    assert (report.begin, report.end, report.received_at) == (begin, received, received)
+
+    # Entirely in the future: the begin follows the end.
+    obj["report"][begin_key] = FAR
+    report = read(obj)
+    assert (report.begin, report.end) == (received, received)
+
+
+def test_without_a_time_of_receipt_the_present_is_the_limit():
+    obj = fixture("dmarc_google")
+    del obj["receivedAt"]
+    end = parse.parse_datetime(obj["report"]["dateRangeEnd"])
+    assert parse.parse_dmarc_report(obj).received_at == end
+
+    obj["report"]["dateRangeEnd"] = FAR
+    report = parse.parse_dmarc_report(obj)
+    assert report.end == report.received_at <= datetime.now(UTC)

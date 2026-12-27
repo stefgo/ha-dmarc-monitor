@@ -172,3 +172,20 @@ def test_an_outdated_all_clear_is_not_sent_after_the_new_alarm():
     t.update([], {"dmarc": T0 + 4 * DAY}, T0 + 4 * DAY)
     t.update([own(T0 + 6 * DAY)], {"dmarc": T0 + 6 * DAY}, T0 + 6 * DAY)
     assert [n.event for n in t.outbox] == ["opened", "opened"]
+
+
+def test_a_stored_problem_from_the_future_resolves():
+    """Written by 1.0.1, which believed the end date of a report."""
+    old = tracker()
+    old.update([finding(seen=T0 + 36500 * DAY)], {"dmarc": T0}, T0)
+    old.outbox.clear()
+    t = tracker()
+    t.load(old.as_dict())
+
+    # Without a newer report there is still no evidence.
+    assert t.update([], {"dmarc": T0}, T0 + 4 * DAY) == []
+    later = T0 + 5 * DAY
+    (gone,) = t.update([], {"dmarc": later}, later)
+    assert gone.event == "resolved"
+    assert gone.problem["last_seen"] == T0.isoformat()
+    assert gone.problem["first_seen"] <= gone.problem["last_seen"]

@@ -62,6 +62,9 @@ framework-free suite in `tests/` covers and what mypy checks.
 `dmarc_monitor_component` without executing `__init__.py`. Keep new pure logic
 there.
 
+- `parse.py` cuts a report period off at the time of receipt. The period is the
+  sender's word, the receipt is Stalwart's; the tracker compares both kinds of
+  dates and must never see one from the future.
 - `parse.py` is lenient: an enum is compared through `norm()` (lower case,
   letters and digits only), so `noPolicyFound` and `no-policy-found` match. A
   report without its core fields raises `ParseError` and is skipped.

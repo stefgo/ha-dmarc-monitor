@@ -201,6 +201,13 @@ class ProblemTracker:
         the same kind exists — without new reports there is no evidence that
         the problem went away, only that nobody reported anything.
         """
+        for known in self.problems.values():
+            # Stored by 1.0.1, which took over the end of a period unchecked.
+            # When the problem opened is the best that is known.
+            if known.last_seen > now:
+                known.last_seen = known.opened_at
+                known.first_seen = min(known.first_seen, known.last_seen)
+
         opened: list[Problem] = []
         resolved: list[Problem] = []
         active_keys: set[str] = set()

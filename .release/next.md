@@ -31,3 +31,10 @@ number.
 Reporter names, host names and the like come from whoever sends the report.
 They could put a link or formatting into a message. They are now shown as plain
 text, with `hxxps://` in place of `https://`, and long values are cut.
+
+### An end date in the future no longer keeps an alarm open
+
+A report chooses its own period. With an end far in the future its problem was
+never resolved, and a clean report could declare other problems resolved too
+early. The period now ends when Stalwart received the report at the latest. A
+problem that is already stuck resolves by itself after the update.

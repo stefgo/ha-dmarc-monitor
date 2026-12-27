@@ -125,6 +125,21 @@ def _required_datetime(data: Mapping[str, Any], *keys: str) -> datetime:
     raise ParseError(f"{' / '.join(keys)} is missing or not a date")
 
 
+def _period(
+    obj: Mapping[str, Any], begin: datetime, end: datetime
+) -> tuple[datetime, datetime, datetime]:
+    """Begin, end and time of receipt; a period never ends after the receipt.
+
+    The sender writes the period, Stalwart the time of receipt. An end in the
+    future would keep a problem open for good, because no later report could
+    ever be newer, and would count as evidence against every other problem.
+    The report itself is kept: the sender's clock may simply be wrong.
+    """
+    received = parse_datetime(obj.get("receivedAt")) or min(end, datetime.now(UTC))
+    end = min(end, received)
+    return min(begin, end), end, received
+
+
 def _dmarc_record(data: Mapping[str, Any]) -> DmarcRecord:
     return DmarcRecord(
         source_ip=_text(data.get("sourceIp")) or None,
@@ -171,6 +186,7 @@ def parse_dmarc_report(obj: Mapping[str, Any]) -> DmarcReport:
     # period dateRangeStart.
     begin = _required_datetime(report, "dateRangeBegin", "dateRangeStart")
     end = _required_datetime(report, "dateRangeEnd")
+    begin, end, received_at = _period(obj, begin, end)
     return DmarcReport(
         id=str(obj.get("id", "")),
         org_name=_text(report.get("orgName")),
@@ -178,7 +194,7 @@ def parse_dmarc_report(obj: Mapping[str, Any]) -> DmarcReport:
         report_id=_text(report.get("reportId")),
         begin=begin,
         end=end,
-        received_at=parse_datetime(obj.get("receivedAt")) or end,
+        received_at=received_at,
         policy=PublishedPolicy(
             domain=domain,
             p=norm(report.get("policyDisposition")),
@@ -229,6 +245,7 @@ def parse_tls_report(obj: Mapping[str, Any]) -> TlsReport:
         raise ParseError("report is missing")
     begin = _required_datetime(report, "dateRangeStart")
     end = _required_datetime(report, "dateRangeEnd")
+    begin, end, received_at = _period(obj, begin, end)
     return TlsReport(
         id=str(obj.get("id", "")),
         org_name=_text(report.get("organizationName"))
@@ -236,7 +253,7 @@ def parse_tls_report(obj: Mapping[str, Any]) -> TlsReport:
         report_id=_text(report.get("reportId")),
         begin=begin,
         end=end,
-        received_at=parse_datetime(obj.get("receivedAt")) or end,
+        received_at=received_at,
         policies=tuple(
             _tls_policy(item)
             for item in _list(report.get("policies"))
