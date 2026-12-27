@@ -43,8 +43,6 @@ jobs:
     uses: stefgo/release-workflows/.github/workflows/release.yml@v1
     permissions:
       contents: write
-      issues: write
-      pull-requests: write
     with:
       dry_run: ${{ inputs.dry_run }}
       bump: ${{ inputs.bump }}
