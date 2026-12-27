@@ -1,5 +1,49 @@
 # Changelog
 
+## [1.0.2](https://github.com/stefgo/ha-dmarc-monitor/compare/v1.0.1...v1.0.2) (2026-12-27)
+
+### Forged reports no longer hold up the monitoring
+
+Anyone can send a DMARC report. One with many addresses kept the integration
+busy looking up host names, for hours in the worst case, and until then nothing
+was reported. Problems are now recorded at once, and the lookup delays a
+message by five seconds at most.
+
+### Important messages come first
+
+A flood of forged senders could push out the message about your own server.
+Errors now go out before warnings, and six or more new foreign senders share
+one message with the total and the ten most active addresses. The attribute
+`problems` of the problem sensor lists the 20 most severe problems at most, with
+up to three reporters each; the new attribute `problem_count` has the full
+number.
+
+### Text from reports stays text
+
+Reporter names, host names and the like come from whoever sends the report.
+They could put a link or formatting into a message. They are now shown as plain
+text, with `hxxps://` in place of `https://`, and long values are cut.
+
+The same goes for the attributes of the sensors. `by_reporter` of the DMARC
+messages sensor lists the 20 reporters with the most messages; the new attribute
+`reporter_count` has the full number.
+
+### An end date in the future no longer keeps an alarm open
+
+A report chooses its own period. With an end far in the future its problem was
+never resolved, and a clean report could declare other problems resolved too
+early. The period now ends when Stalwart received the report at the latest. A
+problem that is already stuck resolves by itself after the update.
+
+### Bug Fixes
+
+* end a report period at the time of receipt ([a7441e9](https://github.com/stefgo/ha-dmarc-monitor/commit/a7441e97cd85355e7ec89a0910149a6612cf1b01))
+* limit and clean the reporters in sensor attributes ([6b36d7d](https://github.com/stefgo/ha-dmarc-monitor/commit/6b36d7d73b27b36b8a710f94dd08c7debbbd3199))
+* put important messages first when reports flood in ([14ba8f1](https://github.com/stefgo/ha-dmarc-monitor/commit/14ba8f1d0772aae493c74735700415bda3907596))
+* record problems before looking up host names ([9e2a282](https://github.com/stefgo/ha-dmarc-monitor/commit/9e2a28213bac16d76d81a33d5ed28fd5e4ca3980))
+* show text from reports as plain text ([7dc9a98](https://github.com/stefgo/ha-dmarc-monitor/commit/7dc9a9857244741594abb1b83c8c617ef1aa6a40))
+* treat a date beyond the calendar as missing ([2883fe1](https://github.com/stefgo/ha-dmarc-monitor/commit/2883fe1ac9f9e9637c53fa983291ca7fa0d35fbd))
+
 ## [1.0.1](https://github.com/stefgo/ha-dmarc-monitor/compare/v1.0.0...v1.0.1) (2026-11-08)
 
 ### Fetch now
