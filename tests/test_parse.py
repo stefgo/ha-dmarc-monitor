@@ -88,6 +88,13 @@ def test_dates_in_any_common_form(value):
     assert parse.parse_datetime(value) == datetime(2026, 10, 27, tzinfo=UTC)
 
 
+@pytest.mark.parametrize(
+    "value", ["9999-12-31T23:59:59-01:00", "0001-01-01T00:00:00+01:00", "soon", 1e300]
+)
+def test_an_impossible_date_is_no_date(value):
+    assert parse.parse_datetime(value) is None
+
+
 def test_a_report_without_dates_is_refused():
     obj = fixture("dmarc_google")
     del obj["report"]["dateRangeBegin"]
