@@ -32,6 +32,10 @@ Reporter names, host names and the like come from whoever sends the report.
 They could put a link or formatting into a message. They are now shown as plain
 text, with `hxxps://` in place of `https://`, and long values are cut.
 
+The same goes for the attributes of the sensors. `by_reporter` of the DMARC
+messages sensor lists the 20 reporters with the most messages; the new attribute
+`reporter_count` has the full number.
+
 ### An end date in the future no longer keeps an alarm open
 
 A report chooses its own period. With an end far in the future its problem was

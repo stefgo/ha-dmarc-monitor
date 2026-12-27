@@ -122,7 +122,7 @@ One device per domain. The entity IDs are derived from the domain, so
 | --- | --- |
 | `binary_sensor.example_org_mail_problem` | on while a WARNING or ERROR is open; attribute `problems` lists the open ones, the 20 most severe at most, with up to three reporters each, `problem_count` says how many there are |
 | `sensor.example_org_dmarc_pass_rate` | % of messages that passed DMARC, last 7 days |
-| `sensor.example_org_dmarc_messages` | messages in the reports, last 7 days; attributes per reporter |
+| `sensor.example_org_dmarc_messages` | messages in the reports, last 7 days; attribute `by_reporter` breaks them down for the 20 reporters with the most, `reporter_count` says how many there are |
 | `sensor.example_org_tls_failed_sessions` | failed TLS sessions, last 7 days |
 | `sensor.example_org_last_report` | time the newest report arrived |
 | `sensor.example_org_api_status` | `ok`, `auth_failed` or `cannot_connect` (diagnostic) |

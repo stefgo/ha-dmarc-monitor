@@ -26,6 +26,24 @@ from .coordinator import (
     MonitorData,
 )
 from .entity import DmarcMonitorEntity, apply_default_entity_ids
+from .messages import plain
+
+# The recorder drops attributes beyond 16 KiB, and forged reports can bring any
+# number of names.
+MAX_LISTED_REPORTERS = 20
+
+
+def _by_reporter(data: MonitorData) -> dict[str, dict[str, int]]:
+    """The reporters with the most messages, by a name that is safe to show."""
+    shown: dict[str, dict[str, int]] = {}
+    for name, stats in data.stats.by_reporter.items():
+        values = asdict(stats)
+        # Two names may look the same once cleaned.
+        row = shown.setdefault(plain(name) or "–", dict.fromkeys(values, 0))
+        for key, value in values.items():
+            row[key] += value
+    top = sorted(shown.items(), key=lambda item: item[1]["messages"], reverse=True)
+    return dict(top[:MAX_LISTED_REPORTERS])
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -53,9 +71,8 @@ SENSORS: tuple[DmarcSensorDescription, ...] = (
             "passed": d.stats.passed,
             "failed": d.stats.failed,
             "reports": d.stats.dmarc_reports,
-            "by_reporter": {
-                name: asdict(values) for name, values in d.stats.by_reporter.items()
-            },
+            "by_reporter": _by_reporter(d),
+            "reporter_count": len(d.stats.by_reporter),
         },
     ),
     DmarcSensorDescription(
@@ -74,7 +91,7 @@ SENSORS: tuple[DmarcSensorDescription, ...] = (
         device_class=SensorDeviceClass.TIMESTAMP,
         value_fn=lambda d: d.stats.last_report_at,
         attrs_fn=lambda d: {
-            "reporter": d.stats.last_report_from,
+            "reporter": plain(d.stats.last_report_from or "") or None,
             "kind": d.stats.last_report_kind,
         },
     ),

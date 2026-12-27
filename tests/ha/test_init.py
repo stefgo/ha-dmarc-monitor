@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntryState
@@ -166,3 +167,38 @@ async def test_refresh_button(hass: HomeAssistant, setup_entry, stalwart):
 async def test_unload(hass: HomeAssistant, setup_entry):
     assert await hass.config_entries.async_unload(setup_entry.entry_id)
     assert setup_entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_reporter_names_are_limited_and_shown_as_plain_text(
+    hass: HomeAssistant, setup_entry, stalwart
+):
+    def report(object_id, name, count):
+        obj = load("dmarc_google")
+        obj["id"] = object_id
+        obj["receivedAt"] = "2026-10-29T00:30:00Z"
+        obj["report"]["orgName"] = name
+        obj["report"]["records"]["0"]["count"] = count
+        stalwart.add(OBJECT_DMARC, obj)
+
+    for index in range(300):
+        report(f"f{index}", f"[x](https://example.net/{index}) " + "x" * 200, 5)
+    # The same name once the formatting is gone.
+    report("a1", "Big* Mail", 40)
+    report("a2", "Big Mail", 2)
+    await setup_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    state = hass.states.get("sensor.example_org_dmarc_messages")
+    listed = state.attributes["by_reporter"]
+    assert len(listed) == 20
+    assert next(iter(listed)) == "big mail"
+    assert listed["big mail"] == {"messages": 42, "passed": 42, "failed": 0}
+    assert state.attributes["reporter_count"] == 304
+    # The totals still cover everyone.
+    assert state.state == str(3 + 300 * 5 + 42)
+    assert "https://" not in str(state.attributes)
+    assert len(json.dumps(dict(state.attributes))) < 16384
+
+    last = hass.states.get("sensor.example_org_last_report").attributes
+    assert last["reporter"].startswith("x(hxxps://example.net/0) xxx")
+    assert len(last["reporter"]) == 100
