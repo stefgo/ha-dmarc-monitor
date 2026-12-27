@@ -96,3 +96,79 @@ def test_state_survives_a_restart():
     restored.load(t.as_dict())
     assert restored.update([finding()], {"dmarc": T0}, T0) == []
     assert len(restored.outbox) == 1
+
+
+def foreign(count, seen=T0):
+    found = []
+    for index in range(count):
+        ip = f"198.51.100.{index + 1}"
+        item = finding(key=f"D2:{ip}", seen=seen)
+        item.params = {"ip": ip}
+        item.count = index + 1
+        found.append(item)
+    return found
+
+
+def own(seen=T0):
+    return finding(key="D1:192.0.2.10", rule="D1", level="ERROR", seen=seen)
+
+
+def test_up_to_five_foreign_senders_are_reported_one_by_one():
+    t = tracker()
+    assert len(t.update(foreign(5), {"dmarc": T0}, T0)) == 5
+
+
+def test_many_foreign_senders_share_one_message():
+    t = tracker()
+    sent = t.update([*foreign(150), own()], {"dmarc": T0}, T0)
+
+    assert events(sent) == [("opened", "D1:192.0.2.10"), ("opened", "D2:*")]
+    summary = sent[1].problem
+    assert summary["count"] == sum(range(1, 151))
+    assert summary["params"]["sources"] == 150
+    assert summary["params"]["top"] == [
+        [f"198.51.100.{n}", n] for n in range(150, 140, -1)
+    ]
+    # The problems themselves stay separate and are not reported again.
+    assert len(t.open_problems()) == 151
+    assert t.update([*foreign(150), own()], {"dmarc": T0}, T0) == []
+
+
+def test_many_foreign_senders_are_resolved_in_one_message():
+    t = tracker()
+    t.update(foreign(6), {"dmarc": T0}, T0)
+    later = T0 + 4 * DAY
+    (gone,) = t.update([], {"dmarc": later}, later)
+    assert (gone.event, gone.problem["key"]) == ("resolved", "D2:*")
+    assert gone.problem["params"]["sources"] == 6
+
+
+def test_errors_are_sent_first():
+    t = tracker()
+    hint = finding(key="T2", rule="T2", level="INFO", kind="tls")
+    t.update([hint, *foreign(2), own()], {"dmarc": T0, "tls": T0}, T0)
+    keys = [n.problem["key"] for n in t.next_notifications(10)]
+    assert keys == ["D1:192.0.2.10", "D2:198.51.100.1", "D2:198.51.100.2", "T2"]
+    assert len(t.next_notifications(2)) == 2
+
+
+def test_a_full_outbox_drops_the_least_important(caplog):
+    t = tracker()
+    t.update([own()], {"dmarc": T0}, T0)
+    # One at a time, so that nothing is summarized.
+    for item in foreign(120):
+        t.update([own(), item], {"dmarc": T0}, T0)
+
+    keys = [n.problem["key"] for n in t.outbox]
+    assert len(keys) == tracker_mod.MAX_OUTBOX
+    assert keys[0] == "D1:192.0.2.10"
+    assert keys[1] == "D2:198.51.100.22"  # the oldest warnings went
+    assert "dropped the 1 least important" in caplog.text
+
+
+def test_an_outdated_all_clear_is_not_sent_after_the_new_alarm():
+    t = tracker()
+    t.update([own()], {"dmarc": T0}, T0)
+    t.update([], {"dmarc": T0 + 4 * DAY}, T0 + 4 * DAY)
+    t.update([own(T0 + 6 * DAY)], {"dmarc": T0 + 6 * DAY}, T0 + 6 * DAY)
+    assert [n.event for n in t.outbox] == ["opened", "opened"]

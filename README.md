@@ -120,7 +120,7 @@ One device per domain. The entity IDs are derived from the domain, so
 
 | Entity | State |
 | --- | --- |
-| `binary_sensor.example_org_mail_problem` | on while a WARNING or ERROR is open; attribute `problems` lists the open ones |
+| `binary_sensor.example_org_mail_problem` | on while a WARNING or ERROR is open; attribute `problems` lists the open ones, the 20 most severe at most, `problem_count` says how many there are |
 | `sensor.example_org_dmarc_pass_rate` | % of messages that passed DMARC, last 7 days |
 | `sensor.example_org_dmarc_messages` | messages in the reports, last 7 days; attributes per reporter |
 | `sensor.example_org_tls_failed_sessions` | failed TLS sessions, last 7 days |
@@ -138,9 +138,13 @@ Every message goes to the configured Log Notifier channel with source
 language of the Home Assistant instance (English or German); the details —
 source, host, count, reporters, period — are a field block below it.
 
+Six or more new foreign senders (D2) at once share one message with the total
+and the ten addresses with the most mail; the same goes for their all-clear.
+
 If Log Notifier is missing or the channel does not exist, the messages wait
 and a repair issue says so. They are sent once delivery works again, at most
-ten per cycle.
+ten per cycle, errors first, then warnings, then the rest. Of more than 100
+waiting messages the least important are dropped, which the log records.
 
 ## Limits
 

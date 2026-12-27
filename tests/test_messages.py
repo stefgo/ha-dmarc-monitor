@@ -55,6 +55,7 @@ def test_resolved_message_is_info_and_german():
 def test_every_rule_renders_without_missing_placeholders():
     cases = [
         ("D1", {"ip": "192.0.2.10"}),
+        ("D2", {"sources": 40, "top": [["198.51.100.7", 4]]}),
         ("D3", {"mechanism": "dkim", "selector": "s1", "result": "fail"}),
         ("D3", {"mechanism": "dkim-missing", "ip": "192.0.2.10"}),
         ("D3", {"mechanism": "spf", "result": "softfail", "spf_domain": "example.org"}),
@@ -68,3 +69,14 @@ def test_every_rule_renders_without_missing_placeholders():
             note = tracker.Notification("opened", problem(rule=rule, params=params))
             data = messages.build_message(note, "example.org", "alarm", language)
             assert "{" not in data["title"] + data["content"], (rule, language)
+
+
+def test_summary_of_foreign_senders():
+    params = {"sources": 40, "top": [["198.51.100.7", 4], ["198.51.100.8", 3]]}
+    note = tracker.Notification("opened", problem(params=params, count=90))
+    data = messages.build_message(note, "example.org", "alarm", "en")
+
+    assert data["title"] == "40 foreign senders use example.org"
+    assert "**90** message(s) from **40** addresses" in data["content"]
+    assert data["tags"] == ["dmarc", "D2"]
+    assert data["blocks"][1]["rows"] == params["top"]

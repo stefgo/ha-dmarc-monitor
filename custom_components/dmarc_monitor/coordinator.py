@@ -278,7 +278,7 @@ class DmarcMonitorCoordinator(DataUpdateCoordinator[MonitorData]):
             self._delivery_failed("Log Notifier is not installed or not set up")
             return
         sent = 0
-        batch = self.tracker.outbox[:MAX_DELIVERIES_PER_CYCLE]
+        batch = self.tracker.next_notifications(MAX_DELIVERIES_PER_CYCLE)
         await self._add_hostnames(batch)
         for notification in batch:
             data = build_message(

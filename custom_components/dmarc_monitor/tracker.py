@@ -8,14 +8,24 @@ across restarts, because its state is persisted.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import logging
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from .const import PROBLEM_LEVELS, RULE_REPORTS_MISSING, RULE_TLS_NO_POLICY
+from .const import (
+    LEVEL_ERROR,
+    LEVEL_WARNING,
+    PROBLEM_LEVELS,
+    RULE_FOREIGN_DMARC_FAIL,
+    RULE_REPORTS_MISSING,
+    RULE_TLS_NO_POLICY,
+)
 from .models import Finding
 from .parse import parse_datetime
+
+_LOGGER = logging.getLogger(__name__)
 
 STATUS_OPEN = "open"
 STATUS_RESOLVED = "resolved"
@@ -28,8 +38,13 @@ EVENT_RESOLVED = "resolved"
 # Resolved problems are kept a while so that diagnostics can show them; after
 # that the key may come back as a new problem anyway.
 KEEP_RESOLVED = timedelta(days=60)
-# Undelivered messages pile up while Log Notifier is missing; the oldest go.
+# Undelivered messages pile up while Log Notifier is missing; the least
+# important go, the oldest of them first.
 MAX_OUTBOX = 100
+# From this many foreign senders in one evaluation on, one message covers them
+# all. Their number is up to whoever writes the report.
+SUMMARIZE_FROM = 6
+SUMMARY_TOP = 10
 
 ONCE_RULES = frozenset({RULE_TLS_NO_POLICY})
 # Rules whose finding describes the present, not a report period: they are
@@ -101,6 +116,42 @@ class Notification:
     def as_dict(self) -> dict[str, Any]:
         return {"event": self.event, "problem": self.problem}
 
+    @property
+    def rank(self) -> int:
+        """Order of delivery: errors, warnings, then hints and good news."""
+        if self.event == EVENT_RESOLVED:
+            return 2
+        return {LEVEL_ERROR: 0, LEVEL_WARNING: 1}.get(self.problem["level"], 2)
+
+
+def _notifications(event: str, problems: Sequence[Problem]) -> list[Notification]:
+    """One message per problem, but a single one for many foreign senders."""
+    foreign = [p for p in problems if p.rule == RULE_FOREIGN_DMARC_FAIL]
+    if len(foreign) < SUMMARIZE_FROM:
+        return [Notification(event, p.as_dict()) for p in problems]
+    top = sorted(foreign, key=lambda p: -p.count)[:SUMMARY_TOP]
+    summary = Problem(
+        key=f"{RULE_FOREIGN_DMARC_FAIL}:*",
+        rule=RULE_FOREIGN_DMARC_FAIL,
+        level=foreign[0].level,
+        kind=foreign[0].kind,
+        status=foreign[0].status,
+        first_seen=min(p.first_seen for p in foreign),
+        last_seen=max(p.last_seen for p in foreign),
+        opened_at=min(p.opened_at for p in foreign),
+        resolved_at=foreign[0].resolved_at,
+        count=sum(p.count for p in foreign),
+        params={
+            "sources": len(foreign),
+            "top": [[p.params.get("ip"), p.count] for p in top],
+        },
+        reporters=sorted({r for p in foreign for r in p.reporters}),
+    )
+    return [
+        Notification(event, p.as_dict())
+        for p in (*(p for p in problems if p.rule != RULE_FOREIGN_DMARC_FAIL), summary)
+    ]
+
 
 class ProblemTracker:
     """Open, update and resolve problems from successive evaluations."""
@@ -150,7 +201,8 @@ class ProblemTracker:
         the same kind exists — without new reports there is no evidence that
         the problem went away, only that nobody reported anything.
         """
-        events: list[Notification] = []
+        opened: list[Problem] = []
+        resolved: list[Problem] = []
         active_keys: set[str] = set()
         for finding in findings:
             if not self._active(finding, now):
@@ -177,7 +229,7 @@ class ProblemTracker:
                 reporters=sorted(finding.reporters),
             )
             self.problems[finding.key] = problem
-            events.append(Notification(EVENT_OPENED, problem.as_dict()))
+            opened.append(problem)
 
         for problem in self.problems.values():
             if problem.status != STATUS_OPEN or problem.key in active_keys:
@@ -188,7 +240,7 @@ class ProblemTracker:
                     continue
             problem.status = STATUS_RESOLVED
             problem.resolved_at = now
-            events.append(Notification(EVENT_RESOLVED, problem.as_dict()))
+            resolved.append(problem)
 
         self.problems = {
             key: p
@@ -196,9 +248,44 @@ class ProblemTracker:
             if p.status != STATUS_RESOLVED
             or (p.resolved_at is not None and now - p.resolved_at < KEEP_RESOLVED)
         }
+        events = [
+            *_notifications(EVENT_OPENED, opened),
+            *_notifications(EVENT_RESOLVED, resolved),
+        ]
+        # A problem that is back must not be followed by its older all-clear,
+        # which goes out later than the new alarm.
+        back = {p.key for p in opened}
+        self.outbox = [
+            n
+            for n in self.outbox
+            if n.event != EVENT_RESOLVED or n.problem["key"] not in back
+        ]
         self.outbox.extend(events)
-        del self.outbox[:-MAX_OUTBOX]
+        self._trim_outbox()
         return events
+
+    def _trim_outbox(self) -> None:
+        excess = len(self.outbox) - MAX_OUTBOX
+        if excess <= 0:
+            return
+        # Sorting is stable, so the oldest come first within a rank.
+        by_rank = sorted(
+            range(len(self.outbox)), key=lambda i: self.outbox[i].rank, reverse=True
+        )
+        dropped = set(by_rank[:excess])
+        self.outbox = [n for i, n in enumerate(self.outbox) if i not in dropped]
+        _LOGGER.warning(
+            "More than %d messages are waiting for Log Notifier; dropped the %d "
+            "least important",
+            MAX_OUTBOX,
+            excess,
+        )
+
+    # --- Delivery -------------------------------------------------------------
+
+    def next_notifications(self, limit: int) -> list[Notification]:
+        """The messages to send next, the most important first."""
+        return sorted(self.outbox, key=lambda n: n.rank)[:limit]
 
     def delivered(self, notification: Notification) -> None:
         """Take a sent message out; an update meanwhile may have done so."""

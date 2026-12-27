@@ -16,3 +16,11 @@ Anyone can send a DMARC report. One with many addresses kept the integration
 busy looking up host names, for hours in the worst case, and until then nothing
 was reported. Problems are now recorded at once, and the lookup delays a
 message by five seconds at most.
+
+### Important messages come first
+
+A flood of forged senders could push out the message about your own server.
+Errors now go out before warnings, and six or more new foreign senders share
+one message with the total and the ten most active addresses. The attribute
+`problems` of the problem sensor lists the 20 most severe problems at most; the
+new attribute `problem_count` has the full number.

@@ -17,6 +17,10 @@ from .coordinator import DmarcMonitorConfigEntry
 from .entity import DmarcMonitorEntity, apply_default_entity_ids
 from .messages import problem_title
 
+# The recorder drops attributes beyond 16 KiB, and a forged report can open any
+# number of problems.
+MAX_LISTED_PROBLEMS = 20
+
 MAIL_PROBLEM = BinarySensorEntityDescription(
     key="mail_problem",
     translation_key="mail_problem",
@@ -43,6 +47,7 @@ class MailProblemSensor(DmarcMonitorEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         domain = self.coordinator.rules.domain
         language = self.hass.config.language
+        open_problems = self.coordinator.data.open_problems
         return {
             "problems": [
                 {
@@ -54,6 +59,7 @@ class MailProblemSensor(DmarcMonitorEntity, BinarySensorEntity):
                     "count": p.count,
                     "reporters": p.reporters,
                 }
-                for p in self.coordinator.data.open_problems
-            ]
+                for p in open_problems[:MAX_LISTED_PROBLEMS]
+            ],
+            "problem_count": len(open_problems),
         }

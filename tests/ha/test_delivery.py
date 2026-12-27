@@ -6,6 +6,7 @@ while time stands still.
 
 from __future__ import annotations
 
+import json
 import threading
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
@@ -140,3 +141,27 @@ async def test_only_addresses_are_looked_up(
 
     assert asked == ["198.51.100.1"]
     assert rules(calls) == ["D2", "D2"]
+
+
+async def test_a_flood_does_not_bury_the_own_server(
+    hass: HomeAssistant, setup_entry, stalwart, lognotifier
+):
+    calls = await deliver(hass, setup_entry, stalwart, lognotifier, *foreign(150), OWN)
+
+    assert rules(calls) == ["D1", "D2"]
+    assert calls[1]["title"] == "150 foreign senders use example.org"
+    assert not setup_entry.runtime_data.tracker.outbox
+
+    attributes = hass.states.get("binary_sensor.example_org_mail_problem").attributes
+    listed = attributes["problems"]
+    assert len(listed) == 20
+    assert listed[0]["rule"] == "D1"
+    assert attributes["problem_count"] >= 151
+    assert len(json.dumps(listed)) < 16384
+
+
+async def test_the_most_important_message_goes_out_first(
+    hass: HomeAssistant, setup_entry, stalwart, lognotifier
+):
+    calls = await deliver(hass, setup_entry, stalwart, lognotifier, *foreign(3), OWN)
+    assert rules(calls) == ["D1", "D2", "D2", "D2"]

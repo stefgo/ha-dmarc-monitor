@@ -37,6 +37,14 @@ TEXTS: dict[str, dict[str, str]] = {
             "reject them. If this source is one of yours, add its address "
             "under the integration's options."
         ),
+        "D2.summary.title": "{sources} foreign senders use {domain}",
+        "D2.summary.body": (
+            "**{count}** message(s) from **{sources}** addresses claimed to "
+            "come from {domain} and failed DMARC. Your policy tells recipients "
+            "to reject them. The addresses with the most messages are listed "
+            "below. If one of them is yours, add it under the integration's "
+            "options."
+        ),
         "D3.dkim.title": "DKIM signature {selector} fails at {reporters}",
         "D3.dkim.body": (
             "DMARC still passes because another mechanism holds, but there "
@@ -104,6 +112,14 @@ TEXTS: dict[str, dict[str, str]] = {
             "sind an DMARC gescheitert. Deine Richtlinie weist Empfänger an, "
             "sie abzulehnen. Gehört die Quelle zu dir, trag ihre Adresse in "
             "den Optionen der Integration ein."
+        ),
+        "D2.summary.title": "{sources} fremde Absender nutzen {domain}",
+        "D2.summary.body": (
+            "**{count}** Mail(s) von **{sources}** Adressen gaben sich als "
+            "{domain} aus und sind an DMARC gescheitert. Deine Richtlinie "
+            "weist Empfänger an, sie abzulehnen. Die Adressen mit den meisten "
+            "Mails stehen unten. Gehört eine davon zu dir, trag sie in den "
+            "Optionen der Integration ein."
         ),
         "D3.dkim.title": "DKIM-Signatur {selector} scheitert bei {reporters}",
         "D3.dkim.body": (
@@ -189,6 +205,8 @@ def _text_key(problem: dict[str, Any], part: str) -> str:
     rule = problem["rule"]
     if rule == RULE_OWN_PARTIAL_FAIL:
         return f"{rule}.{problem['params'].get('mechanism', 'dkim')}.{part}"
+    if rule == RULE_FOREIGN_DMARC_FAIL and "sources" in problem["params"]:
+        return f"{rule}.summary.{part}"
     return f"{rule}.{part}"
 
 
@@ -267,6 +285,23 @@ def build_message(
             ]
         )
 
+    blocks: list[dict[str, Any]] = [{"type": "fields", "rows": rows}]
+    if params.get("top"):
+        blocks.append(
+            {
+                "type": "table",
+                "columns": [
+                    texts["label.source"],
+                    {
+                        "label": texts["label.messages"],
+                        "align": "right",
+                        "format": "number",
+                    },
+                ],
+                "rows": params["top"],
+            }
+        )
+
     return {
         "channel_id": channel,
         "level": level,
@@ -274,5 +309,5 @@ def build_message(
         "content": body,
         "source": NOTIFY_SOURCE,
         "tags": [TAGS.get(problem["rule"], "dmarc"), problem["rule"]],
-        "blocks": [{"type": "fields", "rows": rows}],
+        "blocks": blocks,
     }
