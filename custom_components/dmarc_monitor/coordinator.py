@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
 import socket
 from dataclasses import dataclass, field
@@ -68,6 +69,8 @@ _LOGGER = logging.getLogger(__name__)
 # A flood of forged reports must not turn into a flood of messages: the rest
 # stays in the outbox and goes out in the following cycles.
 MAX_DELIVERIES_PER_CYCLE = 10
+# For all hostnames of one delivery together. A message without one is better
+# than a late message.
 RDNS_TIMEOUT = 5
 
 API_OK = "ok"
@@ -201,14 +204,35 @@ class DmarcMonitorCoordinator(DataUpdateCoordinator[MonitorData]):
         if ip in self._hostnames:
             return self._hostnames[ip]
         try:
-            host, _aliases, _addresses = await asyncio.wait_for(
-                self.hass.async_add_executor_job(socket.gethostbyaddr, ip),
-                RDNS_TIMEOUT,
+            # The address is text from a report. Anything else would send a
+            # forward query to a name server of the sender's choice.
+            ipaddress.ip_address(ip)
+            host, _aliases, _addresses = await self.hass.async_add_executor_job(
+                socket.gethostbyaddr, ip
             )
-        except (OSError, TimeoutError):
+        except (OSError, ValueError):
             host = None
         self._hostnames[ip] = host
         return host
+
+    async def _add_hostnames(self, notifications: list[Notification]) -> None:
+        """Look up the sources of the messages about to go out, all at once."""
+        waiting = {
+            ip
+            for n in notifications
+            if (ip := n.problem["params"].get("ip")) and ip not in self._hostnames
+        }
+        tasks = [asyncio.create_task(self._hostname(ip)) for ip in waiting]
+        if tasks:
+            try:
+                await asyncio.wait(tasks, timeout=RDNS_TIMEOUT)
+            finally:
+                for task in tasks:
+                    task.cancel()
+        for notification in notifications:
+            params = notification.problem["params"]
+            if host := self._hostnames.get(params.get("ip")):
+                params["host"] = host
 
     async def _async_update_data(self) -> MonitorData:
         try:
@@ -229,11 +253,6 @@ class DmarcMonitorCoordinator(DataUpdateCoordinator[MonitorData]):
         evaluation = evaluate(
             list(self._dmarc.values()), list(self._tls.values()), self.rules, now
         )
-        recent = now - self.tracker.resolve_after
-        for finding in evaluation.findings:
-            ip = finding.params.get("ip")
-            if ip and finding.last_seen >= recent:
-                finding.params["host"] = await self._hostname(ip)
         self.last_evaluation = evaluation
         if self.tracker.update(evaluation.findings, evaluation.latest_end, now):
             self._save()
@@ -259,8 +278,9 @@ class DmarcMonitorCoordinator(DataUpdateCoordinator[MonitorData]):
             self._delivery_failed("Log Notifier is not installed or not set up")
             return
         sent = 0
-        while self.tracker.outbox and sent < MAX_DELIVERIES_PER_CYCLE:
-            notification: Notification = self.tracker.outbox[0]
+        batch = self.tracker.outbox[:MAX_DELIVERIES_PER_CYCLE]
+        await self._add_hostnames(batch)
+        for notification in batch:
             data = build_message(
                 notification,
                 self.rules.domain,
@@ -274,7 +294,7 @@ class DmarcMonitorCoordinator(DataUpdateCoordinator[MonitorData]):
             except HomeAssistantError as err:
                 self._delivery_failed(str(err))
                 break
-            self.tracker.outbox.pop(0)
+            self.tracker.delivered(notification)
             sent += 1
         if sent:
             self._save()

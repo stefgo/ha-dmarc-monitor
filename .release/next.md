@@ -9,3 +9,10 @@ dev keeps the text; the stable release from main empties this file again.
 
 Nothing inside an HTML comment is published.
 -->
+
+### Forged reports no longer hold up the monitoring
+
+Anyone can send a DMARC report. One with many addresses kept the integration
+busy looking up host names, for hours in the worst case, and until then nothing
+was reported. Problems are now recorded at once, and the lookup delays a
+message by five seconds at most.

@@ -150,6 +150,8 @@ ten per cycle.
 - The statistics cover what Stalwart still holds — 30 days by default
   (`holdMtaReportsFor`).
 - Reverse DNS names in messages come from the Home Assistant host's resolver.
+  They are looked up when a message goes out, for five seconds at most; after
+  that it goes out without them.
 
 ## Development
 

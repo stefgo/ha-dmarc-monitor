@@ -90,6 +90,11 @@ only once HA is running (`async_at_started`), because Log Notifier may load
 after this integration. A failed delivery keeps the message and raises the
 repair issue `delivery_failed_<entry_id>`; a successful one clears it.
 
+Hostnames are looked up here and only for the messages about to go out — in
+parallel, within `RDNS_TIMEOUT` altogether. Anyone can send a report with
+thousands of addresses, so nothing that waits per address may come before
+the tracker.
+
 ### Entity IDs carry the domain
 
 `entity.py` pre-sets `<platform>.<slug(domain)>_<key>`. Left to HA, the ID

@@ -200,6 +200,11 @@ class ProblemTracker:
         del self.outbox[:-MAX_OUTBOX]
         return events
 
+    def delivered(self, notification: Notification) -> None:
+        """Take a sent message out; an update meanwhile may have done so."""
+        if notification in self.outbox:
+            self.outbox.remove(notification)
+
     # --- Views ----------------------------------------------------------------
 
     def open_problems(self) -> list[Problem]:
