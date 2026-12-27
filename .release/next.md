@@ -22,5 +22,12 @@ message by five seconds at most.
 A flood of forged senders could push out the message about your own server.
 Errors now go out before warnings, and six or more new foreign senders share
 one message with the total and the ten most active addresses. The attribute
-`problems` of the problem sensor lists the 20 most severe problems at most; the
-new attribute `problem_count` has the full number.
+`problems` of the problem sensor lists the 20 most severe problems at most, with
+up to three reporters each; the new attribute `problem_count` has the full
+number.
+
+### Text from reports stays text
+
+Reporter names, host names and the like come from whoever sends the report.
+They could put a link or formatting into a message. They are now shown as plain
+text, with `hxxps://` in place of `https://`, and long values are cut.

@@ -120,7 +120,7 @@ One device per domain. The entity IDs are derived from the domain, so
 
 | Entity | State |
 | --- | --- |
-| `binary_sensor.example_org_mail_problem` | on while a WARNING or ERROR is open; attribute `problems` lists the open ones, the 20 most severe at most, `problem_count` says how many there are |
+| `binary_sensor.example_org_mail_problem` | on while a WARNING or ERROR is open; attribute `problems` lists the open ones, the 20 most severe at most, with up to three reporters each, `problem_count` says how many there are |
 | `sensor.example_org_dmarc_pass_rate` | % of messages that passed DMARC, last 7 days |
 | `sensor.example_org_dmarc_messages` | messages in the reports, last 7 days; attributes per reporter |
 | `sensor.example_org_tls_failed_sessions` | failed TLS sessions, last 7 days |
@@ -151,6 +151,9 @@ waiting messages the least important are dropped, which the log records.
 - **Anyone can send a report.** Stalwart accepts reports from unauthenticated
   senders, as the standards require. A forged report can raise a false alarm;
   the per-cycle limit keeps a flood of them from flooding Log Notifier as well.
+- Text from reports and reverse DNS is shown as plain text: `https://` becomes
+  `hxxps://`, formatting characters and line breaks are removed, and long
+  values are cut.
 - The statistics cover what Stalwart still holds — 30 days by default
   (`holdMtaReportsFor`).
 - Reverse DNS names in messages come from the Home Assistant host's resolver.

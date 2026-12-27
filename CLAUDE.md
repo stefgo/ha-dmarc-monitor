@@ -98,6 +98,12 @@ parallel, within `RDNS_TIMEOUT` altogether. Anyone can send a report with
 thousands of addresses, so nothing that waits per address may come before
 the tracker.
 
+### Foreign text
+
+Everything from reports and reverse DNS passes `messages.plain()` when it is
+rendered, never earlier: the tracker keeps the original, because rules and
+keys compare it. New places that show such text have to call it as well.
+
 ### Entity IDs carry the domain
 
 `entity.py` pre-sets `<platform>.<slug(domain)>_<key>`. Left to HA, the ID

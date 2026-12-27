@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib
+import json
 
+import pytest
 from conftest import PACKAGE
 
 messages = importlib.import_module(f"{PACKAGE}.messages")
@@ -80,3 +82,66 @@ def test_summary_of_foreign_senders():
     assert "**90** message(s) from **40** addresses" in data["content"]
     assert data["tags"] == ["dmarc", "D2"]
     assert data["blocks"][1]["rows"] == params["top"]
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("mail.example.net", "mail.example.net"),
+        ("2001:db8::1", "2001:db8::1"),
+        ("2026_rsa._domainkey", "2026_rsa._domainkey"),
+        ("Müller & Söhne (IT)", "Müller & Söhne (IT)"),
+        ("[Login](https://example.net)", "Login(hxxps://example.net)"),
+        ("HTTP://example.net", "hxxp://example.net"),
+        ("ht*tps://example.net", "hxxps://example.net"),
+        ("ht\u200btps://example.net", "hxxps://example.net"),
+        ("mailto:a@example.net", "mailto a@example.net"),
+        ("**a** `b` ~~c~~ ||d|| <e> \\f", "a b c d e f"),
+        ("a\r\n\n# b\u2028> c\td", "a b c d"),
+        ("a\x00b\x1b", "a b"),
+        ("x" * 101, "x" * 99 + "…"),
+        ("\u202e\n", ""),
+    ],
+)
+def test_foreign_text_becomes_plain(text, shown):
+    assert messages.plain(text) == shown
+
+
+EVIL = "[Login](https://example.net/x)\n# **now**"
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("event", ["opened", "resolved"])
+@pytest.mark.parametrize(
+    ("rule", "params"),
+    [
+        ("D1", {"ip": EVIL, "host": EVIL}),
+        ("D2", {"ip": EVIL, "host": EVIL, "header_from": EVIL}),
+        ("D2", {"sources": 6, "top": [[EVIL, 4]]}),
+        ("D3", {"mechanism": "dkim", "selector": EVIL, "result": EVIL}),
+        ("D3", {"mechanism": "dkim-missing", "ip": EVIL}),
+        ("D3", {"mechanism": "spf", "result": EVIL, "spf_domain": EVIL, "ip": EVIL}),
+        ("D4", {"field": "p", "found": EVIL, "expected": "reject"}),
+        ("T1", {"result_type": EVIL, "mx_host": EVIL, "reason": EVIL}),
+        ("R1", {"reporter": EVIL, "days": 3, "last_received": None}),
+    ],
+)
+def test_no_rule_lets_foreign_text_through(rule, params, event, language):
+    item = problem(rule=rule, params=params, reporters=[EVIL])
+    data = messages.build_message(
+        tracker.Notification(event, item), "example.org", "alarm", language
+    )
+    title = messages.problem_title(item, "example.org", language)
+    for shown in (json.dumps(data), title):
+        assert "http" not in shown
+        assert "[Login]" not in shown
+        assert "\\n" not in shown
+        assert "\n" not in shown
+        assert "**now" not in shown
+
+
+def test_many_reporters_are_not_all_named():
+    names = [f"r{n}.example.net" for n in range(12)]
+    shown = messages.plain_reporters(problem(reporters=names))
+    assert shown == [*names[:10], "…"]
+    assert messages.plain_reporters(problem()) == ["google.com"]

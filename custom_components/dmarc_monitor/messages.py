@@ -7,6 +7,8 @@ carries, so the two languages live here. The language follows the instance
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Any
 
 from .const import (
@@ -190,6 +192,53 @@ TAGS = {
 }
 
 
+# Longest single value from a report. DNS names may be longer; nobody reads
+# them to the end.
+MAX_TEXT = 100
+# More reporters than this are not named in a message.
+MAX_REPORTERS = 10
+
+# What the card's Markdown reacts to. The underscore stays: selectors use it,
+# and all it can do is set text in italics.
+_MARKUP = re.compile(r"[\[\]`*~|<>\\#]")
+_HTTP = re.compile(r"http(?=s?:)", re.IGNORECASE)
+_MAILTO = re.compile(r"mailto:", re.IGNORECASE)
+
+
+def plain(text: str) -> str:
+    """Text from a report or a name server, safe inside a Markdown message.
+
+    Whoever sends a report or runs the reverse zone of an address chooses this
+    text. It must not become a link, formatting or a line of its own. Escaping
+    with backslashes would do, but push notifications show them.
+    """
+    visible = "".join(
+        " " if char.isspace() or category == "Cc" else char
+        for char in text
+        if (category := unicodedata.category(char)) == "Cc" or category[0] != "C"
+    )
+    text = " ".join(_MARKUP.sub("", visible).split())
+    # After the removal, which could otherwise put a scheme back together.
+    text = _MAILTO.sub("mailto ", _HTTP.sub("hxxp", text))
+    return text if len(text) <= MAX_TEXT else f"{text[: MAX_TEXT - 1]}…"
+
+
+def _plain(value: Any) -> Any:
+    """``plain`` for every text in a parameter of a problem."""
+    if isinstance(value, str):
+        return plain(value)
+    if isinstance(value, list | tuple):
+        return [_plain(item) for item in value]
+    return value
+
+
+def plain_reporters(problem: dict[str, Any], limit: int = MAX_REPORTERS) -> list[str]:
+    """The reporters of a problem; an ellipsis stands for those beyond."""
+    reporters = problem.get("reporters") or []
+    more = ["…"] if len(reporters) > limit else []
+    return [plain(name) for name in reporters[:limit]] + more
+
+
 class _Defaults(dict[str, Any]):
     """Placeholders a problem does not carry render as a dash."""
 
@@ -221,10 +270,10 @@ def _values(problem: dict[str, Any], domain: str) -> _Defaults:
     params = problem.get("params") or {}
     return _Defaults(
         {
-            **{k: v for k, v in params.items() if v is not None},
+            **{k: _plain(v) for k, v in params.items() if v is not None},
             "domain": domain,
             "count": problem.get("count", 0),
-            "reporters": ", ".join(problem.get("reporters") or []) or "–",
+            "reporters": ", ".join(filter(None, plain_reporters(problem))) or "–",
         }
     )
 
@@ -241,7 +290,7 @@ def build_message(
     """Service data for ``lognotifier.send``."""
     texts = _texts(language)
     problem = notification.problem
-    params = problem.get("params") or {}
+    params = {k: _plain(v) for k, v in (problem.get("params") or {}).items()}
     values = _values(problem, domain)
     title = texts[_text_key(problem, "title")].format_map(values)
     body = texts[_text_key(problem, "body")].format_map(values)

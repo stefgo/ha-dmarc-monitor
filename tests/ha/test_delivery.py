@@ -165,3 +165,24 @@ async def test_the_most_important_message_goes_out_first(
 ):
     calls = await deliver(hass, setup_entry, stalwart, lognotifier, *foreign(3), OWN)
     assert rules(calls) == ["D1", "D2", "D2", "D2"]
+
+
+async def test_the_sensor_shows_foreign_text_as_plain_text(
+    hass: HomeAssistant, setup_entry, stalwart, lognotifier
+):
+    """And even with long names the attributes fit into the recorder."""
+    for index in range(30):
+        report = forged_report(*foreign(20))
+        report["id"] = f"forged-{index}"
+        report["report"]["orgName"] = f"{index}[x](https://example.net) " + "x" * 300
+        stalwart.add(OBJECT_DMARC, report)
+    await setup_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    state = hass.states.get("binary_sensor.example_org_mail_problem")
+    listed = state.attributes["problems"]
+    assert len(listed) == 20
+    reporters = next(p for p in listed if p["rule"] == "D2")["reporters"]
+    assert reporters[0].startswith("0x(hxxps://example.net) x")
+    assert reporters[3:] == ["…"]
+    assert len(json.dumps(dict(state.attributes)).encode()) < 16384

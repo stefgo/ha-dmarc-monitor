@@ -15,11 +15,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import DmarcMonitorConfigEntry
 from .entity import DmarcMonitorEntity, apply_default_entity_ids
-from .messages import problem_title
+from .messages import plain_reporters, problem_title
 
 # The recorder drops attributes beyond 16 KiB, and a forged report can open any
 # number of problems.
 MAX_LISTED_PROBLEMS = 20
+MAX_LISTED_REPORTERS = 3
 
 MAIL_PROBLEM = BinarySensorEntityDescription(
     key="mail_problem",
@@ -57,7 +58,7 @@ class MailProblemSensor(DmarcMonitorEntity, BinarySensorEntity):
                     "since": p.opened_at.isoformat(),
                     "last_seen": p.last_seen.isoformat(),
                     "count": p.count,
-                    "reporters": p.reporters,
+                    "reporters": plain_reporters(p.as_dict(), MAX_LISTED_REPORTERS),
                 }
                 for p in open_problems[:MAX_LISTED_PROBLEMS]
             ],
