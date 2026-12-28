@@ -32,6 +32,13 @@ TEXTS: dict[str, dict[str, str]] = {
             "DKIM nor SPF aligned. Recipients reject them under your policy. "
             "Check the DKIM keys and the SPF record of {domain}."
         ),
+        "D1.summary.title": "DMARC fails for {sources} of your own addresses",
+        "D1.summary.body": (
+            "**{count}** message(s) from **{sources}** addresses in your own "
+            "networks passed neither DKIM nor SPF aligned. Check the DKIM keys "
+            "and the SPF record of {domain}. The addresses with the most "
+            "messages are listed below."
+        ),
         "D2.title": "Foreign sender uses {domain}",
         "D2.body": (
             "**{count}** message(s) from **{ip}** claimed to come from "
@@ -63,16 +70,36 @@ TEXTS: dict[str, dict[str, str]] = {
             "SPF for {spf_domain} returned `{result}` for **{ip}**. DMARC "
             "passed on DKIM alone. Check that the SPF record lists this address."
         ),
+        "D3.summary.title": "{sources} partial failures of your own mail server",
+        "D3.summary.body": (
+            "DMARC still passes, but DKIM or SPF failed in **{sources}** "
+            "different ways. The most frequent are listed below. So many at "
+            "once can also come from a forged report."
+        ),
         "D4.title": "DMARC policy differs: {field}={found}",
         "D4.body": (
             "The reporters found `{field}={found}` in the DMARC record of "
             "{domain}, expected `{field}={expected}`. Check the TXT record "
             "`_dmarc.{domain}`."
         ),
+        "D4.summary.title": "DMARC policy differs in {sources} ways",
+        "D4.summary.body": (
+            "The reports name **{sources}** different values that do not match "
+            "the expected policy of {domain}. Check the TXT record "
+            "`_dmarc.{domain}`. So many at once can also come from a forged "
+            "report."
+        ),
         "T1.title": "TLS delivery to {domain} fails: {result_type}",
         "T1.body": (
             "**{count}** session(s) could not be established with TLS. Mail "
             "to you may be delayed, bounced or delivered unencrypted."
+        ),
+        "T1.summary.title": "TLS delivery to {domain} fails in {sources} ways",
+        "T1.summary.body": (
+            "**{count}** session(s) could not be established with TLS, spread "
+            "over **{sources}** combinations of MX host and reason. The most "
+            "frequent are listed below. So many at once can also come from a "
+            "forged report."
         ),
         "T2.title": "No MTA-STS or DANE policy for {domain}",
         "T2.body": (
@@ -98,6 +125,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "label.mx": "MX host",
         "label.reason": "Reason",
         "label.last_received": "Last report",
+        "label.selector": "Selector or address",
+        "label.value": "Value",
         "never": "never",
     },
     "de": {
@@ -107,6 +136,13 @@ TEXTS: dict[str, dict[str, str]] = {
             "noch SPF aligned bestanden. Empfänger weisen sie wegen deiner "
             "Richtlinie ab. Prüfe die DKIM-Schlüssel und den SPF-Eintrag von "
             "{domain}."
+        ),
+        "D1.summary.title": "DMARC scheitert bei {sources} eigenen Adressen",
+        "D1.summary.body": (
+            "**{count}** Mail(s) von **{sources}** Adressen aus deinen eigenen "
+            "Netzen haben weder DKIM noch SPF aligned bestanden. Prüfe die "
+            "DKIM-Schlüssel und den SPF-Eintrag von {domain}. Die Adressen mit "
+            "den meisten Mails stehen unten."
         ),
         "D2.title": "Fremder Absender nutzt {domain}",
         "D2.body": (
@@ -139,17 +175,37 @@ TEXTS: dict[str, dict[str, str]] = {
             "SPF für {spf_domain} ergab `{result}` für **{ip}**. DMARC hat nur "
             "dank DKIM bestanden. Prüfe, ob der SPF-Eintrag diese Adresse enthält."
         ),
+        "D3.summary.title": "{sources} Teilfehler beim eigenen Mailserver",
+        "D3.summary.body": (
+            "DMARC besteht noch, aber DKIM oder SPF scheiterten auf "
+            "**{sources}** verschiedene Arten. Die häufigsten stehen unten. So "
+            "viele auf einmal können auch aus einem gefälschten Bericht stammen."
+        ),
         "D4.title": "DMARC-Richtlinie weicht ab: {field}={found}",
         "D4.body": (
             "Die Berichtsabsender fanden `{field}={found}` im DMARC-Eintrag "
             "von {domain}, erwartet ist `{field}={expected}`. Prüfe den "
             "TXT-Eintrag `_dmarc.{domain}`."
         ),
+        "D4.summary.title": "DMARC-Richtlinie weicht {sources}-fach ab",
+        "D4.summary.body": (
+            "Die Berichte nennen **{sources}** verschiedene Werte, die nicht "
+            "zur erwarteten Richtlinie von {domain} passen. Prüfe den "
+            "TXT-Eintrag `_dmarc.{domain}`. So viele auf einmal können auch aus "
+            "einem gefälschten Bericht stammen."
+        ),
         "T1.title": "TLS-Zustellung an {domain} scheitert: {result_type}",
         "T1.body": (
             "**{count}** Sitzung(en) konnten nicht per TLS aufgebaut werden. "
             "Mails an dich kommen eventuell verspätet, gar nicht oder "
             "unverschlüsselt an."
+        ),
+        "T1.summary.title": "TLS-Zustellung an {domain} scheitert {sources}-fach",
+        "T1.summary.body": (
+            "**{count}** Sitzung(en) konnten nicht per TLS aufgebaut werden, "
+            "verteilt auf **{sources}** Kombinationen aus MX-Host und Grund. "
+            "Die häufigsten stehen unten. So viele auf einmal können auch aus "
+            "einem gefälschten Bericht stammen."
         ),
         "T2.title": "Keine MTA-STS- oder DANE-Richtlinie für {domain}",
         "T2.body": (
@@ -177,6 +233,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "label.mx": "MX-Host",
         "label.reason": "Grund",
         "label.last_received": "Letzter Bericht",
+        "label.selector": "Selektor oder Adresse",
+        "label.value": "Wert",
         "never": "nie",
     },
 }
@@ -191,6 +249,13 @@ TAGS = {
     RULE_TLS_NO_POLICY: "tls-rpt",
 }
 
+
+# The columns of a summary before the count, where it is not just the source.
+TOP_COLUMNS = {
+    RULE_OWN_PARTIAL_FAIL: ("label.selector", "label.reporters"),
+    RULE_POLICY_MISMATCH: ("label.value",),
+    RULE_TLS_FAILURE: ("label.mx", "label.reason"),
+}
 
 # Longest single value from a report. DNS names may be longer; nobody reads
 # them to the end.
@@ -252,11 +317,15 @@ def _texts(language: str) -> dict[str, str]:
 
 def _text_key(problem: dict[str, Any], part: str) -> str:
     rule = problem["rule"]
+    if "sources" in problem["params"]:
+        return f"{rule}.summary.{part}"
     if rule == RULE_OWN_PARTIAL_FAIL:
         return f"{rule}.{problem['params'].get('mechanism', 'dkim')}.{part}"
-    if rule == RULE_FOREIGN_DMARC_FAIL and "sources" in problem["params"]:
-        return f"{rule}.summary.{part}"
     return f"{rule}.{part}"
+
+
+def _cell(value: Any) -> Any:
+    return "–" if value in (None, "") else value
 
 
 def _field(label: str, value: Any, fmt: str | None = None) -> dict[str, Any]:
@@ -310,6 +379,7 @@ def build_message(
         rows.append([_field(texts["label.mx"], params["mx_host"])])
     if params.get("reason"):
         rows.append([_field(texts["label.reason"], params["reason"])])
+    counted = "label.sessions" if problem.get("kind") == "tls" else "label.messages"
     if problem["rule"] == RULE_REPORTS_MISSING:
         last = params.get("last_received")
         rows.append(
@@ -320,7 +390,6 @@ def build_message(
             ]
         )
     else:
-        counted = "label.sessions" if problem.get("kind") == "tls" else "label.messages"
         rows.append(
             [
                 _field(texts[counted], problem.get("count", 0)),
@@ -340,14 +409,17 @@ def build_message(
             {
                 "type": "table",
                 "columns": [
-                    texts["label.source"],
+                    *(
+                        texts[label]
+                        for label in TOP_COLUMNS.get(problem["rule"], ("label.source",))
+                    ),
                     {
-                        "label": texts["label.messages"],
+                        "label": texts[counted],
                         "align": "right",
                         "format": "number",
                     },
                 ],
-                "rows": params["top"],
+                "rows": [[_cell(value) for value in row] for row in params["top"]],
             }
         )
 

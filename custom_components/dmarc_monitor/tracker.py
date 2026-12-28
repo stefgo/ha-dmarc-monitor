@@ -19,7 +19,11 @@ from .const import (
     LEVEL_WARNING,
     PROBLEM_LEVELS,
     RULE_FOREIGN_DMARC_FAIL,
+    RULE_OWN_DMARC_FAIL,
+    RULE_OWN_PARTIAL_FAIL,
+    RULE_POLICY_MISMATCH,
     RULE_REPORTS_MISSING,
+    RULE_TLS_FAILURE,
     RULE_TLS_NO_POLICY,
 )
 from .models import Finding
@@ -41,11 +45,22 @@ KEEP_RESOLVED = timedelta(days=60)
 # Undelivered messages pile up while Log Notifier is missing; the least
 # important go, the oldest of them first.
 MAX_OUTBOX = 100
-# From this many foreign senders in one evaluation on, one message covers them
-# all. Their number is up to whoever writes the report.
+# From this many new problems of one rule in one evaluation on, one message
+# covers them all.
 SUMMARIZE_FROM = 6
 SUMMARY_TOP = 10
 
+# Rules that tell their problems apart by text from a report. How many there are
+# is up to whoever writes the report.
+REPORT_RULES = frozenset(
+    {
+        RULE_OWN_DMARC_FAIL,
+        RULE_FOREIGN_DMARC_FAIL,
+        RULE_OWN_PARTIAL_FAIL,
+        RULE_POLICY_MISMATCH,
+        RULE_TLS_FAILURE,
+    }
+)
 ONCE_RULES = frozenset({RULE_TLS_NO_POLICY})
 # Rules whose finding describes the present, not a report period: they are
 # active exactly as long as the evaluation yields them.
@@ -118,39 +133,65 @@ class Notification:
 
     @property
     def rank(self) -> int:
-        """Order of delivery: errors, warnings, then hints and good news."""
+        """Order of delivery: the own server, other errors, warnings, the rest."""
         if self.event == EVENT_RESOLVED:
-            return 2
-        return {LEVEL_ERROR: 0, LEVEL_WARNING: 1}.get(self.problem["level"], 2)
+            return 3
+        if self.problem["rule"] == RULE_OWN_DMARC_FAIL:
+            return 0
+        return {LEVEL_ERROR: 1, LEVEL_WARNING: 2}.get(self.problem["level"], 3)
+
+
+def _top_row(problem: Problem) -> list[Any]:
+    """What tells this problem from the others of its rule, and its count."""
+    params = problem.params
+    if problem.rule == RULE_TLS_FAILURE:
+        return [params.get("mx_host"), params.get("result_type"), problem.count]
+    if problem.rule == RULE_POLICY_MISMATCH:
+        return [f"{params.get('field')}={params.get('found')}", problem.count]
+    if problem.rule == RULE_OWN_PARTIAL_FAIL:
+        what = params.get("selector") or params.get("ip")
+        return [what, ", ".join(problem.reporters), problem.count]
+    return [params.get("ip"), problem.count]
+
+
+def _summary(problems: Sequence[Problem]) -> Problem:
+    """One entry that stands for many problems of the same rule."""
+    first = problems[0]
+    return Problem(
+        key=f"{first.rule}:*",
+        rule=first.rule,
+        level=first.level,
+        kind=first.kind,
+        status=first.status,
+        first_seen=min(p.first_seen for p in problems),
+        last_seen=max(p.last_seen for p in problems),
+        opened_at=min(p.opened_at for p in problems),
+        resolved_at=first.resolved_at,
+        count=sum(p.count for p in problems),
+        params={
+            "sources": len(problems),
+            "top": [
+                _top_row(p)
+                for p in sorted(problems, key=lambda p: -p.count)[:SUMMARY_TOP]
+            ],
+        },
+        reporters=sorted({r for p in problems for r in p.reporters}),
+    )
 
 
 def _notifications(event: str, problems: Sequence[Problem]) -> list[Notification]:
-    """One message per problem, but a single one for many foreign senders."""
-    foreign = [p for p in problems if p.rule == RULE_FOREIGN_DMARC_FAIL]
-    if len(foreign) < SUMMARIZE_FROM:
-        return [Notification(event, p.as_dict()) for p in problems]
-    top = sorted(foreign, key=lambda p: -p.count)[:SUMMARY_TOP]
-    summary = Problem(
-        key=f"{RULE_FOREIGN_DMARC_FAIL}:*",
-        rule=RULE_FOREIGN_DMARC_FAIL,
-        level=foreign[0].level,
-        kind=foreign[0].kind,
-        status=foreign[0].status,
-        first_seen=min(p.first_seen for p in foreign),
-        last_seen=max(p.last_seen for p in foreign),
-        opened_at=min(p.opened_at for p in foreign),
-        resolved_at=foreign[0].resolved_at,
-        count=sum(p.count for p in foreign),
-        params={
-            "sources": len(foreign),
-            "top": [[p.params.get("ip"), p.count] for p in top],
-        },
-        reporters=sorted({r for p in foreign for r in p.reporters}),
-    )
-    return [
-        Notification(event, p.as_dict())
-        for p in (*(p for p in problems if p.rule != RULE_FOREIGN_DMARC_FAIL), summary)
-    ]
+    """One message per problem, but a single one for many of the same rule."""
+    by_rule: dict[str, list[Problem]] = {}
+    for problem in problems:
+        by_rule.setdefault(problem.rule, []).append(problem)
+    many = {
+        rule: group
+        for rule, group in by_rule.items()
+        if rule in REPORT_RULES and len(group) >= SUMMARIZE_FROM
+    }
+    single = [p for p in problems if p.rule not in many]
+    summaries = [_summary(group) for group in many.values()]
+    return [Notification(event, p.as_dict()) for p in (*single, *summaries)]
 
 
 class ProblemTracker:

@@ -15,7 +15,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.dmarc_monitor import coordinator as coordinator_module
-from custom_components.dmarc_monitor.const import OBJECT_DMARC
+from custom_components.dmarc_monitor.const import OBJECT_DMARC, OBJECT_TLS
 
 from .conftest import load
 
@@ -158,6 +158,38 @@ async def test_a_flood_does_not_bury_the_own_server(
     assert listed[0]["rule"] == "D1"
     assert attributes["problem_count"] >= 151
     assert len(json.dumps(listed)) < 16384
+
+
+async def test_made_up_tls_errors_do_not_bury_the_own_server(
+    hass: HomeAssistant, setup_entry, stalwart, lognotifier
+):
+    now = datetime.now(UTC)
+    report = load("tls_google")
+    report["id"] = "forged-tls"
+    report["receivedAt"] = now.isoformat()
+    report["report"].update(
+        dateRangeStart=(now - timedelta(days=1)).isoformat(),
+        dateRangeEnd=now.isoformat(),
+    )
+    report["report"]["policies"]["0"].update(
+        policyType="sts",
+        totalFailedSessions=150,
+        failureDetails={
+            str(index): {
+                "resultType": "certificateExpired",
+                "failedSessionCount": 1,
+                "receivingMxHostname": f"mx{index}.example.net",
+            }
+            for index in range(150)
+        },
+    )
+    stalwart.add(OBJECT_TLS, report)
+
+    calls = await deliver(hass, setup_entry, stalwart, lognotifier, OWN)
+
+    assert rules(calls) == ["D1", "T1"]
+    assert calls[1]["title"] == "TLS delivery to example.org fails in 150 ways"
+    assert not setup_entry.runtime_data.tracker.outbox
 
 
 async def test_the_most_important_message_goes_out_first(

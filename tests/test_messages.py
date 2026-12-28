@@ -60,9 +60,21 @@ def test_every_rule_renders_without_missing_placeholders():
         ("D2", {"sources": 40, "top": [["198.51.100.7", 4]]}),
         ("D3", {"mechanism": "dkim", "selector": "s1", "result": "fail"}),
         ("D3", {"mechanism": "dkim-missing", "ip": "192.0.2.10"}),
-        ("D3", {"mechanism": "spf", "result": "softfail", "spf_domain": "example.org"}),
+        (
+            "D3",
+            {
+                "mechanism": "spf",
+                "result": "softfail",
+                "spf_domain": "example.org",
+                "ip": "192.0.2.10",
+            },
+        ),
         ("D4", {"field": "p", "found": "none", "expected": "reject"}),
         ("T1", {"result_type": "certificate-expired", "mx_host": "mx.example.org"}),
+        ("D1", {"sources": 6, "top": [["192.0.2.10", 4]]}),
+        ("D3", {"sources": 6, "top": [["s1", "google.com", 4]]}),
+        ("D4", {"sources": 6, "top": [["p=none", 4]]}),
+        ("T1", {"sources": 6, "top": [["mx.example.org", "other", 4]]}),
         ("T2", {}),
         ("R1", {"reporter": "google.com", "days": 3, "last_received": None}),
     ]
@@ -71,6 +83,7 @@ def test_every_rule_renders_without_missing_placeholders():
             note = tracker.Notification("opened", problem(rule=rule, params=params))
             data = messages.build_message(note, "example.org", "alarm", language)
             assert "{" not in data["title"] + data["content"], (rule, language)
+            assert "–" not in data["title"] + data["content"], (rule, language)
 
 
 def test_summary_of_foreign_senders():
@@ -82,6 +95,31 @@ def test_summary_of_foreign_senders():
     assert "**90** message(s) from **40** addresses" in data["content"]
     assert data["tags"] == ["dmarc", "D2"]
     assert data["blocks"][1]["rows"] == params["top"]
+
+
+@pytest.mark.parametrize(
+    ("rule", "row", "columns"),
+    [
+        ("D1", ["192.0.2.10", 4], ["Source", "Messages"]),
+        ("D3", ["s1", "google.com", 4], ["Selector or address", "Reported by"]),
+        ("D4", ["p=none", 4], ["Value", "Messages"]),
+        ("T1", [None, "other", 4], ["MX host", "Reason", "Sessions"]),
+    ],
+)
+def test_the_table_of_a_summary_fits_its_rule(rule, row, columns):
+    item = problem(
+        rule=rule,
+        kind="tls" if rule == "T1" else "dmarc",
+        params={"sources": 6, "top": [row]},
+    )
+    data = messages.build_message(
+        tracker.Notification("opened", item), "example.org", "alarm", "en"
+    )
+    table = data["blocks"][1]
+    labels = [c["label"] if isinstance(c, dict) else c for c in table["columns"]]
+    assert len(labels) == len(row)
+    assert labels[: len(columns)] == columns
+    assert table["rows"] == [["–" if cell is None else cell for cell in row]]
 
 
 @pytest.mark.parametrize(
@@ -118,6 +156,10 @@ EVIL = "[Login](https://example.net/x)\n# **now**"
         ("D1", {"ip": EVIL, "host": EVIL}),
         ("D2", {"ip": EVIL, "host": EVIL, "header_from": EVIL}),
         ("D2", {"sources": 6, "top": [[EVIL, 4]]}),
+        ("D1", {"sources": 6, "top": [[EVIL, 4]]}),
+        ("D3", {"sources": 6, "top": [[EVIL, EVIL, 4]]}),
+        ("D4", {"sources": 6, "top": [[EVIL, 4]]}),
+        ("T1", {"sources": 6, "top": [[EVIL, EVIL, 4]]}),
         ("D3", {"mechanism": "dkim", "selector": EVIL, "result": EVIL}),
         ("D3", {"mechanism": "dkim-missing", "ip": EVIL}),
         ("D3", {"mechanism": "spf", "result": EVIL, "spf_domain": EVIL, "ip": EVIL}),

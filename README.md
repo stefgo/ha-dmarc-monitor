@@ -138,12 +138,13 @@ Every message goes to the configured Log Notifier channel with source
 language of the Home Assistant instance (English or German); the details —
 source, host, count, reporters, period — are a field block below it.
 
-Six or more new foreign senders (D2) at once share one message with the total
-and the ten addresses with the most mail; the same goes for their all-clear.
+Six or more new problems of one rule (D1 to D4, T1) at once share one message
+with the total and the ten most frequent; the same goes for their all-clear.
 
 If Log Notifier is missing or the channel does not exist, the messages wait
 and a repair issue says so. They are sent once delivery works again, at most
-ten per cycle, errors first, then warnings, then the rest. Of more than 100
+ten per cycle: your own server (D1) first, then other errors, warnings and the
+rest. Of more than 100
 waiting messages the least important are dropped, which the log records.
 
 ## Limits

@@ -9,3 +9,13 @@ dev keeps the text; the stable release from main empties this file again.
 
 Nothing inside an HTML comment is published.
 -->
+
+### The alarm for your own mail server always gets through
+
+A forged report with many made-up TLS errors or policy values could push out
+the message that DMARC fails for your own server. That message now goes out
+before everything else and is the last to be dropped.
+
+Six or more new problems of the same rule share one message with the total and
+the ten most frequent. So far only foreign senders did. Up to five are still
+reported one by one.

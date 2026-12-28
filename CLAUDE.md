@@ -90,10 +90,12 @@ there.
 Notifications go into the tracker's persisted outbox first and are sent by
 `coordinator.async_deliver()`, at most `MAX_DELIVERIES_PER_CYCLE` per cycle and
 only once HA is running (`async_at_started`), because Log Notifier may load
-after this integration. `next_notifications()` puts errors
-first; beyond `MAX_OUTBOX` the least important are dropped. `SUMMARIZE_FROM`
-or more D2 of one evaluation become a single notification (key `D2:*`), while
-the tracker still keeps one problem per address. A failed delivery keeps the message and raises the
+after this integration. `next_notifications()` puts D1
+first, then the other errors; beyond `MAX_OUTBOX` the least important are
+dropped. `SUMMARIZE_FROM` or more problems of one rule in one evaluation become
+a single notification (key `D2:*`), while the tracker still keeps each problem.
+This holds for `REPORT_RULES`, whose keys contain text from a report: a new
+rule of that kind belongs there and needs `summary` texts. A failed delivery keeps the message and raises the
 repair issue `delivery_failed_<entry_id>`; a successful one clears it.
 
 Hostnames are looked up here and only for the messages about to go out — in

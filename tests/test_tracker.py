@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from conftest import PACKAGE
 
 models = importlib.import_module(f"{PACKAGE}.models")
@@ -141,6 +142,65 @@ def test_many_foreign_senders_are_resolved_in_one_message():
     (gone,) = t.update([], {"dmarc": later}, later)
     assert (gone.event, gone.problem["key"]) == ("resolved", "D2:*")
     assert gone.problem["params"]["sources"] == 6
+
+
+def flood(rule, count, seen=T0):
+    """Problems of one rule, told apart by text the sender of a report chose."""
+    level, kind, params = {
+        "D1": ("ERROR", "dmarc", lambda i: {"ip": f"2001:db8::{i:x}"}),
+        "D3": ("WARNING", "dmarc", lambda i: {"selector": f"s{i}"}),
+        "D4": ("ERROR", "dmarc", lambda i: {"field": "p", "found": f"x{i}"}),
+        "T1": ("ERROR", "tls", lambda i: {"mx_host": f"m{i}", "result_type": "other"}),
+    }[rule]
+    found = []
+    for index in range(1, count + 1):
+        item = finding(key=f"{rule}:{index}", rule=rule, level=level, kind=kind)
+        item.first_seen, item.last_seen = seen - DAY, seen
+        item.params = params(index)
+        item.count = index
+        found.append(item)
+    return found
+
+
+@pytest.mark.parametrize(
+    ("rule", "top"),
+    [
+        ("D1", ["2001:db8::96", 150]),
+        ("D3", ["s150", "google.com", 150]),
+        ("D4", ["p=x150", 150]),
+        ("T1", ["m150", "other", 150]),
+    ],
+)
+def test_a_flood_of_any_rule_shares_one_message(rule, top):
+    t = tracker()
+    (sent,) = t.update(flood(rule, 150), {"dmarc": T0, "tls": T0}, T0)
+    assert (sent.event, sent.problem["key"]) == ("opened", f"{rule}:*")
+    assert sent.problem["params"]["sources"] == 150
+    assert sent.problem["params"]["top"][0] == top
+    assert len(sent.problem["params"]["top"]) == 10
+    assert len(t.open_problems()) == 150
+
+    later = T0 + 4 * DAY
+    (gone,) = t.update([], {"dmarc": later, "tls": later}, later)
+    assert (gone.event, gone.problem["key"]) == ("resolved", f"{rule}:*")
+
+
+def test_up_to_five_of_any_rule_are_reported_one_by_one():
+    for rule in ("D1", "D3", "D4", "T1"):
+        assert len(tracker().update(flood(rule, 5), {}, T0)) == 5
+
+
+@pytest.mark.parametrize("rule", ["D4", "T1"])
+def test_other_errors_do_not_push_out_the_own_server(rule):
+    """Few enough per cycle to stay separate, while nothing is delivered."""
+    t = tracker()
+    t.update([own()], {"dmarc": T0}, T0)
+    found = flood(rule, 150)
+    for start in range(0, 150, 5):
+        t.update([own(), *found[start : start + 5]], {"dmarc": T0, "tls": T0}, T0)
+
+    assert len(t.outbox) == tracker_mod.MAX_OUTBOX
+    assert t.next_notifications(1)[0].problem["key"] == "D1:192.0.2.10"
 
 
 def test_errors_are_sent_first():
