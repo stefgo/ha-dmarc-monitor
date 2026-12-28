@@ -7,6 +7,7 @@ carries, so the two languages live here. The language follows the instance
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from typing import Any
@@ -302,6 +303,22 @@ def plain_reporters(problem: dict[str, Any], limit: int = MAX_REPORTERS) -> list
     reporters = problem.get("reporters") or []
     more = ["…"] if len(reporters) > limit else []
     return [plain(name) for name in reporters[:limit]] + more
+
+
+def fit(text: str, limit: int) -> str:
+    """Cut a text to ``limit`` bytes, as the recorder counts them.
+
+    ``MAX_TEXT`` counts characters, and one of them takes up to four bytes.
+    """
+
+    def size(value: str) -> int:
+        return len(json.dumps(value, ensure_ascii=False).encode()) - 2
+
+    if size(text) <= limit:
+        return text
+    while size(text) > limit - len("…".encode()):
+        text = text[:-1]
+    return f"{text}…"
 
 
 class _Defaults(dict[str, Any]):

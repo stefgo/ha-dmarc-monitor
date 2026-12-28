@@ -108,6 +108,8 @@ the tracker.
 Everything from reports and reverse DNS passes `messages.plain()` when it is
 rendered, never earlier: the tracker keeps the original, because rules and
 keys compare it. New places that show such text have to call it as well.
+It limits characters; an attribute has to stay below 16 KiB and needs `fit()`,
+which counts bytes, on top.
 
 ### Entity IDs carry the domain
 

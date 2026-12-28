@@ -218,3 +218,31 @@ async def test_the_sensor_shows_foreign_text_as_plain_text(
     assert reporters[0].startswith("0x(hxxps://example.net) x")
     assert reporters[3:] == ["…"]
     assert len(json.dumps(dict(state.attributes)).encode()) < 16384
+
+
+@pytest.mark.parametrize("char", ["x", "ä", "漢", "😀", '"'])
+async def test_the_attributes_fit_whatever_the_characters(
+    hass: HomeAssistant, setup_entry, stalwart, lognotifier, char
+):
+    """The recorder counts bytes, and one character takes up to four."""
+    report = forged_report(OWN)
+    report["report"]["orgName"] = char * 300
+    report["report"]["records"]["0"].update(
+        evaluatedSpf="pass",
+        dkimResults={
+            str(index): {
+                "domain": "example.org",
+                "selector": f"{index}{char * 300}",
+                "result": "fail",
+            }
+            for index in range(30)
+        },
+    )
+    stalwart.add(OBJECT_DMARC, report)
+    await setup_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    state = hass.states.get("binary_sensor.example_org_mail_problem")
+    assert len(state.attributes["problems"]) == 20
+    encoded = json.dumps(dict(state.attributes), ensure_ascii=False).encode()
+    assert len(encoded) < 16384

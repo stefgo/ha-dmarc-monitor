@@ -182,6 +182,20 @@ def test_no_rule_lets_foreign_text_through(rule, params, event, language):
         assert "**now" not in shown
 
 
+@pytest.mark.parametrize("char", ["x", "ä", "漢", "😀", '"'])
+def test_a_text_is_cut_by_its_bytes(char):
+    shown = messages.fit(char * 100, 50)
+    assert shown.endswith("…")
+    size = len(json.dumps(shown, ensure_ascii=False).encode()) - 2
+    assert 46 <= size <= 50
+    assert messages.fit(char, 50) == char
+
+
+def test_a_text_that_just_fits_stays():
+    assert messages.fit("x" * 50, 50) == "x" * 50
+    assert messages.fit("ä" * 25, 50) == "ä" * 25
+
+
 def test_many_reporters_are_not_all_named():
     names = [f"r{n}.example.net" for n in range(12)]
     shown = messages.plain_reporters(problem(reporters=names))
